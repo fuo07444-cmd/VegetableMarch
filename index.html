@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <title>VegetableMarch</title>
+
+    <!-- 外部CSS -->
+    <link rel="stylesheet" href="css/style.css">
+
+    <!-- 物理エンジン -->
+    <script src="src/Tiny2D.js"></script>
+
+    <script>
+      "use strict";
+
+      let ctx;
+      let engine;
+      let veges = [];
+      let timer = NaN;
+      let startTime = NaN;
+      let elapsed = 0;
+      let score = 0;
+
+      let fruitbg;      // ★ 背景画像（必須）
+      let images = [];  // 野菜画像
+
+      let walls = [
+        [-60, -100, 100, 800],
+        [500, -100, 100, 800],
+        [-60, 520, 700, 100],
+      ];
+
+      function rand(v) {
+        return Math.floor(Math.random() * v);
+      }
+
+      /* -------------------------
+          初期化
+      ------------------------- */
+      function init() {
+        let canvas = document.getElementById("canvas");
+        ctx = canvas.getContext("2d");
+
+        /* ★ 背景画像を変数に入れる（これが無いと全部消える） */
+        fruitbg = document.getElementById("fruitbg");
+
+        engine = new Engine(-100, -100, 700, 700, 0, 9.8);
+
+        // 壁
+        walls.forEach(w => {
+          let r = new RectangleEntity(w[0], w[1], w[2], w[3]);
+          engine.entities.push(r);
+        });
+
+        // 野菜生成
+        for (let i = 0; i < 7; i++) {
+          for (let j = 0; j < 10; j++) {
+            let x = i * 60 + 75 + rand(5);
+            let y = j * 50 + 50 + rand(5);
+            let r = new CircleEntity(x, y, 25, BodyDynamic, 1, 0.98);
+            r.color = rand(5);
+            engine.entities.push(r);
+          }
+        }
+
+        // 野菜画像を読み込み
+        for (let i = 0; i < 5; i++) {
+          images.push(document.getElementById("fruit" + i));
+        }
+
+        repaint();
+      }
+
+      /* -------------------------
+          ゲーム開始
+      ------------------------- */
+      function go() {
+        let canvas = document.getElementById("canvas");
+
+        canvas.onmousedown = mymousedown;
+        canvas.onmousemove = mymousemove;
+        canvas.onmouseup = mymouseup;
+
+        document.getElementById("START").style.display = "none";
+        document.getElementById("bgm").play();
+
+        startTime = new Date();
+        timer = setInterval(tick, 50);
+      }
+
+      /* -------------------------
+          メインループ
+      ------------------------- */
+      function tick() {
+        engine.step(0.01);
+
+        elapsed = (new Date().getTime() - startTime) / 1000;
+        if (elapsed > 57) {
+          clearInterval(timer);
+          timer = NaN;
+        }
+
+        repaint();
+      }
+
+      /* -------------------------
+          マウス押下
+      ------------------------- */
+      function mymousedown(evt) {
+        let x = evt.offsetX ?? evt.touches?.[0].clientX;
+        let y = evt.offsetY ?? evt.touches?.[0].clientY;
+
+        engine.entities.forEach(e => {
+          if (e.isHit(x, y) && e.shape == ShapeCircle) {
+            veges.push(e);
+            e.selected = true;
+          }
+        });
+      }
+
+      /* -------------------------
+          マウス移動
+      ------------------------- */
+      function mymousemove(evt) {
+        if (veges.length == 0) return;
+
+        let x = evt.offsetX ?? evt.touches?.[0].clientX;
+        let y = evt.offsetY ?? evt.touches?.[0].clientY;
+
+        let p = veges[veges.length - 1];
+
+        engine.entities.forEach(e => {
+          if (e.isHit(x, y) && e.shape == ShapeCircle) {
+            if (veges.indexOf(e) < 0 && e.color == p.color) {
+              let d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+              if (d2 < 4000) {
+                veges.push(e);
+                e.selected = true;
+              }
+            }
+          }
+        });
+      }
+
+      /* -------------------------
+          マウス離した時
+      ------------------------- */
+      function mymouseup(evt) {
+        if (veges.length > 1) {
+          engine.entities = engine.entities.filter(e => !e.selected);
+
+          for (let i = 0; i < veges.length; i++) {
+            let x = 75 + rand(350);
+            let r = new CircleEntity(x, 0, 25, BodyDynamic, 1, 0.98);
+            r.color = rand(5);
+            engine.entities.push(r);
+          }
+
+          score += veges.length * 100;
+        }
+
+        veges.forEach(e => delete e.selected);
+        veges = [];
+      }
+
+      /* -------------------------
+          描画
+      ------------------------- */
+      function repaint() {
+
+        /* ★ 背景を描画（これが無いと真っ白） */
+        ctx.drawImage(fruitbg, 0, 0);
+
+        // 野菜
+        engine.entities.forEach(e => {
+          if (e.shape == ShapeCircle) {
+            let img = images[e.color];
+            ctx.drawImage(img, e.x - 28, e.y - 28, 62, 62);
+          }
+        });
+
+        // スコア
+        ctx.save();
+        ctx.fillStyle = "#F9D79F";
+        ctx.font = "bold 32pt sans-serif";
+        ctx.translate(650, 365);
+        ctx.rotate(0.08);
+        ctx.fillText(("0000000" + score).slice(-7), 0, 0);
+        ctx.restore();
+      }
+    </script>
+  </head>
+
+  <body onload="init()">
+    <audio src="bgm.mp3" id="bgm"></audio>
+
+    <canvas id="canvas" width="800" height="600"></canvas>
+
+    <img id="START" src="image/start.png" onclick="go()">
+
+    <!-- 画像は全部 image/ にある前提 -->
+    <img id="fruitbg" src="image/fruitbg.png" style="display:none">
+    <img id="fruit0" src="image/fruit0.png" style="display:none">
+    <img id="fruit1" src="image/fruit1.png" style="display:none">
+    <img id="fruit2" src="image/fruit2.png" style="display:none">
+    <img id="fruit3" src="image/fruit3.png" style="display:none">
+    <img id="fruit4" src="image/fruit4.png" style="display:none">
+  </body>
+</html>
